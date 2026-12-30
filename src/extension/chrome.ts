@@ -111,15 +111,23 @@ export async function requestTrueForgeHostPermission(baseUrl: string): Promise<b
   return apis.permissions.request({ origins: [`${origin}/*`] });
 }
 
-export async function openUrlInActiveTab(url: string): Promise<void> {
+export async function openTrueForgeUrl(
+  url: string,
+  baseUrl: string,
+  mode: 'reuse-or-new-tab' | 'only-if-open',
+): Promise<boolean> {
   const apis = getChromeApis();
-  if (!apis) return;
+  if (!apis) return false;
   const [activeTab] = await apis.tabs.query({ active: true, currentWindow: true });
-  if (activeTab?.id !== undefined) {
+  if (activeTab?.id !== undefined && activeTab.url?.startsWith(baseUrl)) {
     await apis.tabs.update(activeTab.id, { url });
-  } else {
-    await apis.tabs.create({ url });
+    return true;
   }
+  if (mode === 'reuse-or-new-tab') {
+    await apis.tabs.create({ url });
+    return true;
+  }
+  return false;
 }
 
 export async function collapseTrueForgeSidebar(baseUrl: string): Promise<void> {

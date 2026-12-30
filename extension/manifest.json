@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TrueForge Session View",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Spin up TrueForge coding agents, track them as cards and tabs, and get notified when they finish.",
   "minimum_chrome_version": "120",
   "icons": {

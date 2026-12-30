@@ -2,12 +2,12 @@ import { ArrowLeft, Check, ExternalLink, LogOut, Maximize2, Minimize2, Plus, X }
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { formatRelativeTime } from '../formatRelativeTime';
-import { collapseTrueForgeSidebar, isExtensionEnvironment, openUrlInActiveTab } from '../extension/chrome';
+import { collapseTrueForgeSidebar, isExtensionEnvironment, openTrueForgeUrl } from '../extension/chrome';
 import { NOTIFICATION_LABELS, useNotifications } from '../hooks/useNotifications';
 import { useSessions } from '../hooks/useSessions';
 import { useSharedStoredState, useStoredState } from '../storage/localStorage';
 import type { Connection } from '../storage/schemas';
-import { createClient, describeError } from '../trueforge/client';
+import { createClient, describeError, isAuthError } from '../trueforge/client';
 import type { LaunchedTurn } from '../trueforge/launchAgent';
 import { getStatus, getTitle, isActive, type Session, type TurnStatus } from '../trueforge/sessions';
 import { NewAgentDialog } from './NewAgentDialog';
@@ -46,13 +46,15 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
   }, [connection.baseUrl, extensionMode]);
 
   const openSessionTab = useCallback(
-    (sessionId: string) => {
+    (sessionId: string, navigationMode: 'reuse-or-new-tab' | 'only-if-open' = 'reuse-or-new-tab') => {
       setOpenTabIds(current => (current.includes(sessionId) ? current : [...current, sessionId]));
       setOpenSessionId(sessionId);
       if (extensionMode) {
-        void openUrlInActiveTab(`${connection.baseUrl}/sessions/${sessionId}`).then(() => {
-          window.setTimeout(() => void collapseTrueForgeSidebar(connection.baseUrl), 800);
-        });
+        void openTrueForgeUrl(`${connection.baseUrl}/sessions/${sessionId}`, connection.baseUrl, navigationMode).then(
+          opened => {
+            if (opened) window.setTimeout(() => void collapseTrueForgeSidebar(connection.baseUrl), 800);
+          },
+        );
       }
     },
     [connection.baseUrl, extensionMode, setOpenSessionId, setOpenTabIds],
@@ -100,7 +102,7 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
 
   const handleLaunched = (turn: LaunchedTurn) => {
     trackLaunchedTurn(turn);
-    openSessionTab(turn.sessionId);
+    openSessionTab(turn.sessionId, 'only-if-open');
     setCreating(false);
   };
 
@@ -122,6 +124,7 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
     return match ? [match] : [];
   });
   const isFullScreen = fullScreen && openSession !== undefined;
+  const authExpired = isAuthError(error);
   const errorMessage = stopError ?? (error && describeError(error));
 
   const renderCard = (session: Session, action: 'close' | 'hide' | 'unhide') => (
@@ -199,9 +202,20 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
       )}
 
       {!isFullScreen && errorMessage && (
-        <p role="alert" className="border-b border-line px-4 py-2 text-sm text-failed">
-          {errorMessage}
-        </p>
+        <div role="alert" className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-sm text-failed">
+          <span>{errorMessage}</span>
+          {authExpired && (
+            <a
+              className="button button-primary h-7 shrink-0 px-2.5 text-xs"
+              href={connection.baseUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink size={13} aria-hidden />
+              Sign in on TrueForge
+            </a>
+          )}
+        </div>
       )}
 
       {!isFullScreen && openSession && openTabs.length > 0 && (

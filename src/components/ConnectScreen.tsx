@@ -66,9 +66,17 @@ export function ConnectScreen({ initialError, onConnect }: ConnectScreenProps) {
           </span>
         </label>
         {error && (
-          <p role="alert" className="text-sm text-failed">
-            {error}
-          </p>
+          <div role="alert" className="space-y-2 text-sm text-failed">
+            <p>{error}</p>
+            <a
+              className="button button-quiet inline-flex border border-line px-3 text-ink"
+              href={baseUrl.trim() || DEFAULT_BASE_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open TrueForge to sign in
+            </a>
+          </div>
         )}
         <button type="submit" className="button button-primary w-full" disabled={connecting}>
           {connecting ? 'Connecting…' : 'Connect'}

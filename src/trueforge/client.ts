@@ -45,6 +45,10 @@ export async function verifyConnection(connection: Connection): Promise<void> {
   await createClient(connection).sessions.list({ limit: 1 }, { maxRetries: 0, timeoutInSeconds: 15 });
 }
 
+export function isAuthError(error: unknown): boolean {
+  return error instanceof TrueForgeError && (error.statusCode === 401 || error.statusCode === 403);
+}
+
 export function describeError(error: unknown): string {
   if (error instanceof TrueForgeError) {
     if (error.statusCode === 401) {

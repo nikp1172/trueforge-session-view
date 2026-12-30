@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Agent Deck",
+  "name": "TrueForge Session View",
   "version": "0.1.0",
   "description": "Spin up TrueForge coding agents, track them as cards and tabs, and get notified when they finish.",
   "minimum_chrome_version": "120",
@@ -8,7 +8,7 @@
     "128": "icon.png"
   },
   "action": {
-    "default_title": "Open Agent Deck side panel",
+    "default_title": "Open TrueForge Session View side panel",
     "default_icon": "icon.png"
   },
   "side_panel": {

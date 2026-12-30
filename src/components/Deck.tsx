@@ -95,7 +95,7 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
   const unreadSessionIds = new Set(unreadNotifications.map(({ sessionId }) => sessionId));
   const unreadCount = unreadNotifications.length;
   useEffect(() => {
-    document.title = unreadCount > 0 ? `(${unreadCount}) Agent Deck` : 'Agent Deck';
+    document.title = unreadCount > 0 ? `(${unreadCount}) TrueForge Session View` : 'TrueForge Session View';
   }, [unreadCount]);
 
   const handleLaunched = (turn: LaunchedTurn) => {
@@ -158,7 +158,7 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
               All agents
             </button>
           ) : (
-            <h1 className="font-semibold">Agent Deck</h1>
+            <h1 className="font-semibold">TrueForge Session View</h1>
           )}
           <div className="ml-auto flex items-center gap-1">
             {openSession && (

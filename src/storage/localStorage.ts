@@ -1,26 +1,25 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { ZodType } from 'zod';
+import { getChromeApis, type ChromeStorageChange } from '../extension/chrome';
 import { connectionSchema, type Connection } from './schemas';
+import { computeUserKey, getPrefixedStateKey, parsePrefixedStateKey } from './userKey';
 
 const DISK_STATE_API = '/api/disk-state/state';
 const USER_KEY_HEADER = 'x-agent-deck-user';
 const CONNECTION_STORAGE_KEY = 'agent-deck.connection';
+const CONNECTION_KEY = 'connection';
 const CHANNEL_NAME = 'agent-deck-disk-state';
 
 let memoryStore: Record<string, unknown> = {};
 let activeUserKey: string | null = null;
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 
-async function computeUserKey(connection: Connection): Promise<string> {
-  const input = new TextEncoder().encode(`${connection.baseUrl}|${connection.token ?? 'anonymous'}`);
-  const digest = await crypto.subtle.digest('SHA-256', input);
-  return Array.from(new Uint8Array(digest))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 32);
+function parseStoredConnection(value: unknown): Connection | null {
+  const parsed = connectionSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
-export function readBrowserConnection(): Connection | null {
+function readBrowserConnection(): Connection | null {
   const raw = localStorage.getItem(CONNECTION_STORAGE_KEY);
   if (!raw) return null;
   try {
@@ -30,7 +29,7 @@ export function readBrowserConnection(): Connection | null {
   }
 }
 
-export async function hydrateUserDiskState(connection: Connection): Promise<void> {
+async function hydrateUserDiskState(connection: Connection): Promise<void> {
   activeUserKey = await computeUserKey(connection);
   try {
     const response = await fetch(DISK_STATE_API, {
@@ -47,14 +46,53 @@ export async function hydrateUserDiskState(connection: Connection): Promise<void
   }
 }
 
+async function hydrateExtensionState(): Promise<Connection | null> {
+  const apis = getChromeApis();
+  if (!apis) return null;
+  const all = await apis.storage.local.get(null);
+  const connection = parseStoredConnection(all[CONNECTION_KEY]);
+  if (!connection) {
+    activeUserKey = null;
+    memoryStore = {};
+    return null;
+  }
+  activeUserKey = await computeUserKey(connection);
+  memoryStore = {};
+  for (const [storageKey, value] of Object.entries(all)) {
+    const parsed = parsePrefixedStateKey(storageKey);
+    if (parsed && parsed.userKey === activeUserKey) {
+      memoryStore[parsed.key] = value;
+    }
+  }
+  return connection;
+}
+
+export async function hydrateStoredConnection(): Promise<Connection | null> {
+  if (getChromeApis()) return hydrateExtensionState();
+  const saved = readBrowserConnection();
+  if (saved) await hydrateUserDiskState(saved);
+  return saved;
+}
+
 export async function connectUser(connection: Connection): Promise<void> {
-  localStorage.setItem(CONNECTION_STORAGE_KEY, JSON.stringify(connection));
-  await hydrateUserDiskState(connection);
+  const apis = getChromeApis();
+  if (apis) {
+    await apis.storage.local.set({ [CONNECTION_KEY]: connection });
+    await hydrateExtensionState();
+  } else {
+    localStorage.setItem(CONNECTION_STORAGE_KEY, JSON.stringify(connection));
+    await hydrateUserDiskState(connection);
+  }
   channel?.postMessage({ key: 'connection' });
 }
 
 export function disconnectUser(): void {
-  localStorage.removeItem(CONNECTION_STORAGE_KEY);
+  const apis = getChromeApis();
+  if (apis) {
+    void apis.storage.local.remove([CONNECTION_KEY]);
+  } else {
+    localStorage.removeItem(CONNECTION_STORAGE_KEY);
+  }
   activeUserKey = null;
   memoryStore = {};
   channel?.postMessage({ key: 'connection' });
@@ -67,9 +105,15 @@ export function readStored<T>(key: string, schema: ZodType<T>, fallback: T): T {
 }
 
 export function writeStored<T>(key: string, value: T): void {
+  if (key in memoryStore && JSON.stringify(memoryStore[key]) === JSON.stringify(value)) return;
   memoryStore = { ...memoryStore, [key]: value };
-  channel?.postMessage({ key, value });
   if (!activeUserKey) return;
+  const apis = getChromeApis();
+  if (apis) {
+    void apis.storage.local.set({ [getPrefixedStateKey(activeUserKey, key)]: value });
+    return;
+  }
+  channel?.postMessage({ key, value });
   void fetch(DISK_STATE_API, {
     method: 'PATCH',
     headers: {
@@ -78,6 +122,10 @@ export function writeStored<T>(key: string, value: T): void {
     },
     body: JSON.stringify({ [key]: value }),
   });
+}
+
+export function clearStored(): void {
+  memoryStore = {};
 }
 
 export function useStoredState<T>(
@@ -109,10 +157,33 @@ export function useSharedStoredState<T>(
   schema: ZodType<T>,
   fallback: T,
 ): [T, Dispatch<SetStateAction<T>>] {
-  const [value, setValue] = useStoredState(key, schema, fallback);
+  const [value, setValue] = useState(() => readStored(key, schema, fallback));
+  useEffect(() => writeStored(key, value), [key, value]);
   useEffect(
     () => subscribeToOtherTabs(key, () => setValue(readStored(key, schema, fallback))),
     [key, schema, fallback, setValue],
   );
   return [value, setValue];
 }
+
+function handleExtensionStorageChange(changes: Record<string, ChromeStorageChange>): void {
+  for (const [storageKey, change] of Object.entries(changes)) {
+    if (storageKey === CONNECTION_KEY) {
+      channel?.postMessage({ key: 'connection' });
+      continue;
+    }
+    const parsed = parsePrefixedStateKey(storageKey);
+    if (!parsed || !activeUserKey || parsed.userKey !== activeUserKey) continue;
+    if (change.newValue === undefined) {
+      const next = { ...memoryStore };
+      delete next[parsed.key];
+      memoryStore = next;
+      channel?.postMessage({ key: parsed.key });
+    } else {
+      memoryStore = { ...memoryStore, [parsed.key]: change.newValue };
+      channel?.postMessage({ key: parsed.key, value: change.newValue });
+    }
+  }
+}
+
+getChromeApis()?.storage.onChanged.addListener(handleExtensionStorageChange);

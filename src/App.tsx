@@ -5,8 +5,7 @@ import { Deck } from './components/Deck';
 import {
   connectUser,
   disconnectUser,
-  hydrateUserDiskState,
-  readBrowserConnection,
+  hydrateStoredConnection,
   subscribeToOtherTabs,
 } from './storage/localStorage';
 import type { Connection } from './storage/schemas';
@@ -17,13 +16,8 @@ export function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
 
   useEffect(() => {
-    const saved = readBrowserConnection();
-    if (!saved) {
-      setHydrated(true);
-      return;
-    }
-    void hydrateUserDiskState(saved).then(() => {
-      setConnection(saved);
+    void hydrateStoredConnection().then(loaded => {
+      setConnection(loaded);
       setHydrated(true);
     });
   }, []);

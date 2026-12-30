@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "proxy", "vite.config.ts"]
+  "include": ["src", "proxy", "vite.config.ts", "vite.extension.config.ts", "vite.extension-sw.config.ts"]
 }

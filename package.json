@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "vite preview",
+    "build:extension": "vite build --config vite.extension.config.ts && vite build --config vite.extension-sw.config.ts && cp extension/manifest.json dist-extension/manifest.json && cp extension/icon.png dist-extension/icon.png",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

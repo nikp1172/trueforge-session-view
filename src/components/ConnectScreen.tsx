@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { requestTrueForgeHostPermission } from '../extension/chrome';
 import type { Connection } from '../storage/schemas';
 import { describeError, verifyConnection } from '../trueforge/client';
 
@@ -23,6 +24,11 @@ export function ConnectScreen({ onConnect }: ConnectScreenProps) {
     setConnecting(true);
     setError(null);
     try {
+      if (!(await requestTrueForgeHostPermission(connection.baseUrl))) {
+        setError('Permission to access that TrueForge URL was not granted.');
+        setConnecting(false);
+        return;
+      }
       await verifyConnection(connection);
       onConnect(connection);
     } catch (cause) {

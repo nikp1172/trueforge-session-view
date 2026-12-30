@@ -1,6 +1,7 @@
 import { TrueForge, TrueForgeError } from '@truefoundry/trueforge-sdk';
 import type { TrueForgeServerConfig } from '@truefoundry/trueforge-ui';
 import { PROXY_PATH, TARGET_HEADER } from '../../proxy/constants';
+import { isExtensionEnvironment } from '../extension/chrome';
 import type { Connection } from '../storage/schemas';
 
 function createProxyFetch(baseUrl: string): typeof fetch {
@@ -11,7 +12,13 @@ function createProxyFetch(baseUrl: string): typeof fetch {
   };
 }
 
-function proxiedOptions({ baseUrl, token }: Connection) {
+function connectionOptions({ baseUrl, token }: Connection) {
+  if (isExtensionEnvironment()) {
+    return {
+      baseUrl,
+      ...(token ? { token } : {}),
+    };
+  }
   return {
     baseUrl: `${window.location.origin}${PROXY_PATH}`,
     fetch: createProxyFetch(baseUrl),
@@ -20,11 +27,11 @@ function proxiedOptions({ baseUrl, token }: Connection) {
 }
 
 export function createClient(connection: Connection): TrueForge {
-  return new TrueForge(proxiedOptions(connection));
+  return new TrueForge(connectionOptions(connection));
 }
 
 export function createUiServerConfig(connection: Connection): TrueForgeServerConfig {
-  return { type: 'trueforge', ...proxiedOptions(connection) };
+  return { type: 'trueforge', ...connectionOptions(connection) };
 }
 
 export async function verifyConnection(connection: Connection): Promise<void> {

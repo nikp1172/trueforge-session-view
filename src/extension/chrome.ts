@@ -1,0 +1,100 @@
+export interface ChromeStorageArea {
+  get(keys: string[] | null): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+  remove(keys: string[]): Promise<void>;
+}
+
+export interface ChromeStorageChange {
+  newValue?: unknown;
+  oldValue?: unknown;
+}
+
+type StorageChangeListener = (changes: Record<string, ChromeStorageChange>, areaName: string) => void;
+
+export interface ChromeStorage {
+  local: ChromeStorageArea;
+  onChanged: {
+    addListener(listener: StorageChangeListener): void;
+  };
+}
+
+export interface ChromePermissions {
+  request(permissions: { origins: string[] }): Promise<boolean>;
+}
+
+export interface ChromeAlarm {
+  name: string;
+}
+
+type AlarmListener = (alarm: ChromeAlarm) => void;
+
+export interface ChromeAlarms {
+  create(name: string, alarmInfo: { periodInMinutes: number }): void;
+  onAlarm: {
+    addListener(listener: AlarmListener): void;
+  };
+}
+
+export interface ChromeNotificationOptions {
+  type: 'basic';
+  iconUrl: string;
+  title: string;
+  message: string;
+}
+
+export interface ChromeNotifications {
+  create(id: string, options: ChromeNotificationOptions): Promise<string>;
+  clear(id: string): Promise<boolean>;
+  onClicked: {
+    addListener(listener: (notificationId: string) => void): void;
+  };
+}
+
+export interface ChromeSidePanel {
+  setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
+}
+
+export interface ChromeRuntime {
+  getURL(path: string): string;
+  onInstalled: {
+    addListener(listener: () => void): void;
+  };
+  onStartup: {
+    addListener(listener: () => void): void;
+  };
+}
+
+export interface ChromeTabs {
+  create(createProperties: { url: string }): Promise<unknown>;
+}
+
+export interface ChromeExtensionApis {
+  storage: ChromeStorage;
+  permissions: ChromePermissions;
+  alarms: ChromeAlarms;
+  notifications: ChromeNotifications;
+  sidePanel: ChromeSidePanel;
+  runtime: ChromeRuntime;
+  tabs: ChromeTabs;
+}
+
+export function getChromeApis(): ChromeExtensionApis | null {
+  const candidate = (globalThis as { chrome?: ChromeExtensionApis }).chrome;
+  return candidate?.storage?.local ? candidate : null;
+}
+
+export function isExtensionEnvironment(): boolean {
+  return getChromeApis() !== null;
+}
+
+export async function requestTrueForgeHostPermission(baseUrl: string): Promise<boolean> {
+  const apis = getChromeApis();
+  if (!apis) return true;
+  let origin: string;
+  try {
+    origin = new URL(baseUrl).origin;
+  } catch {
+    return false;
+  }
+  return apis.permissions.request({ origins: [`${origin}/*`] });
+}

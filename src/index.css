@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+}
+
+@theme inline {
+  --color-canvas: light-dark(#f6f6f4, #131312);
+  --color-panel: light-dark(#ffffff, #1c1c1a);
+  --color-line: light-dark(#dfdfda, #343431);
+  --color-ink: light-dark(#1b1b19, #f1f1ed);
+  --color-muted: light-dark(#66665f, #a3a39b);
+  --color-running: light-dark(#1d5fd1, #7db0ff);
+  --color-paused: light-dark(#96590a, #f0b458);
+  --color-done: light-dark(#1c7a43, #6fcf97);
+  --color-failed: light-dark(#b9302a, #ff8f87);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+@layer components {
+  .button {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-50;
+  }
+  .button-primary {
+    @apply bg-ink text-canvas hover:opacity-85;
+  }
+  .button-quiet {
+    @apply text-muted hover:bg-ink/8 hover:text-ink;
+  }
+  .field {
+    @apply w-full rounded-md border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted;
+  }
+  .button:focus-visible,
+  .field:focus-visible {
+    @apply outline-2 outline-offset-1 outline-running;
+  }
+}

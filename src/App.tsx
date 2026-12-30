@@ -6,20 +6,38 @@ import {
   connectUser,
   disconnectUser,
   hydrateStoredConnection,
+  isAutoConnectEnabled,
   subscribeToOtherTabs,
 } from './storage/localStorage';
 import type { Connection } from './storage/schemas';
+import { DEFAULT_BASE_URL, describeError, verifyConnection } from './trueforge/client';
+
+async function connectWithBrowserCookies(): Promise<Connection> {
+  const connection: Connection = { baseUrl: DEFAULT_BASE_URL };
+  await verifyConnection(connection);
+  await connectUser(connection);
+  return connection;
+}
 
 export function App() {
   const queryClient = useQueryClient();
   const [hydrated, setHydrated] = useState(false);
   const [connection, setConnection] = useState<Connection | null>(null);
 
+  const [connectError, setConnectError] = useState<string | null>(null);
+
   useEffect(() => {
-    void hydrateStoredConnection().then(loaded => {
-      setConnection(loaded);
-      setHydrated(true);
-    });
+    const loadConnection = async () => {
+      try {
+        const saved = await hydrateStoredConnection();
+        setConnection(saved ?? ((await isAutoConnectEnabled()) ? await connectWithBrowserCookies() : null));
+      } catch (error) {
+        setConnectError(describeError(error));
+      } finally {
+        setHydrated(true);
+      }
+    };
+    void loadConnection();
   }, []);
 
   useEffect(() => subscribeToOtherTabs('connection', () => window.location.reload()), []);
@@ -32,6 +50,7 @@ export function App() {
   const disconnect = () => {
     disconnectUser();
     queryClient.clear();
+    setConnectError(null);
     setConnection(null);
   };
 
@@ -42,6 +61,6 @@ export function App() {
   return connection ? (
     <Deck connection={connection} onDisconnect={disconnect} />
   ) : (
-    <ConnectScreen onConnect={next => void connect(next)} />
+    <ConnectScreen initialError={connectError} onConnect={next => void connect(next)} />
   );
 }

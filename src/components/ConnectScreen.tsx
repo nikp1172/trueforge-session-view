@@ -1,18 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { requestTrueForgeHostPermission } from '../extension/chrome';
+import { isExtensionEnvironment, requestTrueForgeHostPermission } from '../extension/chrome';
 import type { Connection } from '../storage/schemas';
-import { describeError, verifyConnection } from '../trueforge/client';
+import { DEFAULT_BASE_URL, describeError, verifyConnection } from '../trueforge/client';
 
 interface ConnectScreenProps {
+  initialError: string | null;
   onConnect: (connection: Connection) => void;
 }
 
-export function ConnectScreen({ onConnect }: ConnectScreenProps) {
-  const [baseUrl, setBaseUrl] = useState(
-    'https://internal-ai.kernel-ctl-aws-euwest1.external.truefoundry.tech/trueforge',
-  );
+export function ConnectScreen({ initialError, onConnect }: ConnectScreenProps) {
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_BASE_URL);
   const [token, setToken] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(initialError);
   const [connecting, setConnecting] = useState(false);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -61,7 +60,9 @@ export function ConnectScreen({ onConnect }: ConnectScreenProps) {
             onChange={event => setToken(event.target.value)}
           />
           <span className="block text-sm text-muted">
-            Leave empty if login is off. Saved in this browser until you disconnect.
+            {isExtensionEnvironment()
+              ? 'Optional — leave empty to use your existing TrueForge browser cookies.'
+              : 'Leave empty if login is off. Saved in this browser until you disconnect.'}
           </span>
         </label>
         {error && (

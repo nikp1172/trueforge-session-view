@@ -4,6 +4,8 @@ import { PROXY_PATH, TARGET_HEADER } from '../../proxy/constants';
 import { isExtensionEnvironment } from '../extension/chrome';
 import type { Connection } from '../storage/schemas';
 
+export const DEFAULT_BASE_URL = 'https://internal-ai.kernel-ctl-aws-euwest1.external.truefoundry.tech/trueforge';
+
 function createProxyFetch(baseUrl: string): typeof fetch {
   return (input, init) => {
     const request = new Request(input, init);
@@ -12,10 +14,15 @@ function createProxyFetch(baseUrl: string): typeof fetch {
   };
 }
 
+function createCookieFetch(): typeof fetch {
+  return (input, init) => fetch(input, { ...init, credentials: 'include' });
+}
+
 function connectionOptions({ baseUrl, token }: Connection) {
   if (isExtensionEnvironment()) {
     return {
       baseUrl,
+      fetch: createCookieFetch(),
       ...(token ? { token } : {}),
     };
   }
@@ -40,7 +47,11 @@ export async function verifyConnection(connection: Connection): Promise<void> {
 
 export function describeError(error: unknown): string {
   if (error instanceof TrueForgeError) {
-    if (error.statusCode === 401) return 'TrueForge rejected the token.';
+    if (error.statusCode === 401) {
+      return isExtensionEnvironment()
+        ? 'Sign in to TrueForge in this browser, or check your token.'
+        : 'TrueForge rejected the token.';
+    }
     if (error.statusCode === 403) return 'This token does not have access.';
     if (error.statusCode === 502) return 'Could not reach TrueForge at that URL.';
   }

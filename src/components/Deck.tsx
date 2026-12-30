@@ -2,6 +2,7 @@ import { ArrowLeft, Check, ExternalLink, LogOut, Maximize2, Minimize2, Plus, X }
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { formatRelativeTime } from '../formatRelativeTime';
+import { collapseTrueForgeSidebar, isExtensionEnvironment, openUrlInActiveTab } from '../extension/chrome';
 import { NOTIFICATION_LABELS, useNotifications } from '../hooks/useNotifications';
 import { useSessions } from '../hooks/useSessions';
 import { useSharedStoredState, useStoredState } from '../storage/localStorage';
@@ -37,12 +38,24 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
   const [deckView, setDeckView] = useState<'tabs' | 'history' | 'hidden'>('tabs');
   const [stopError, setStopError] = useState<string | null>(null);
 
+  const extensionMode = isExtensionEnvironment();
+
+  useEffect(() => {
+    if (!extensionMode) return;
+    void collapseTrueForgeSidebar(connection.baseUrl);
+  }, [connection.baseUrl, extensionMode]);
+
   const openSessionTab = useCallback(
     (sessionId: string) => {
       setOpenTabIds(current => (current.includes(sessionId) ? current : [...current, sessionId]));
       setOpenSessionId(sessionId);
+      if (extensionMode) {
+        void openUrlInActiveTab(`${connection.baseUrl}/sessions/${sessionId}`).then(() => {
+          window.setTimeout(() => void collapseTrueForgeSidebar(connection.baseUrl), 800);
+        });
+      }
     },
-    [setOpenSessionId, setOpenTabIds],
+    [connection.baseUrl, extensionMode, setOpenSessionId, setOpenTabIds],
   );
 
   const closeSessionTab = useCallback(
@@ -103,7 +116,7 @@ export function Deck({ connection, onDisconnect }: DeckProps) {
 
   const visibleSessions = sessions?.filter(session => isActive(session) || !hiddenIds.includes(session.id)) ?? [];
   const hiddenSessions = sessions?.filter(session => !isActive(session) && hiddenIds.includes(session.id)) ?? [];
-  const openSession = sessions?.find(session => session.id === openSessionId);
+  const openSession = extensionMode ? undefined : sessions?.find(session => session.id === openSessionId);
   const openTabs = openTabIds.flatMap(id => {
     const match = sessions?.find(session => session.id === id);
     return match ? [match] : [];

@@ -48,7 +48,7 @@ export function SessionCard({
 
   return (
     <article
-      className={`relative flex flex-col gap-2 rounded-lg border bg-panel p-4 hover:border-muted ${
+      className={`relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg border bg-panel p-4 hover:border-muted ${
         selected ? 'border-ink' : 'border-line'
       } ${compact ? 'w-72 shrink-0' : 'min-h-44'}`}
     >
@@ -94,7 +94,7 @@ export function SessionCard({
           <span className={compact ? 'block truncate' : 'line-clamp-2 wrap-anywhere'}>{getTitle(session)}</span>
         </button>
       </h3>
-      <ol className="min-h-5 space-y-1 text-sm text-muted">
+      <ol className="min-h-5 min-w-0 space-y-1 text-sm text-muted">
         {visibleSteps.map((step, index) => (
           <li key={step.id} className={`truncate ${index === 0 ? 'text-ink' : ''}`}>
             {step.text}

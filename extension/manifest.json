@@ -18,7 +18,8 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "notifications", "alarms", "sidePanel"],
+  "permissions": ["storage", "notifications", "alarms", "sidePanel", "scripting"],
+  "host_permissions": ["https://internal-ai.kernel-ctl-aws-euwest1.external.truefoundry.tech/*"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"

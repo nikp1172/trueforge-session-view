@@ -64,8 +64,19 @@ export interface ChromeRuntime {
   };
 }
 
+export interface ChromeTab {
+  id?: number;
+  url?: string;
+}
+
 export interface ChromeTabs {
   create(createProperties: { url: string }): Promise<unknown>;
+  query(queryInfo: { active: boolean; currentWindow: boolean }): Promise<ChromeTab[]>;
+  update(tabId: number, updateProperties: { url: string }): Promise<unknown>;
+}
+
+export interface ChromeScripting {
+  executeScript(injection: { target: { tabId: number }; func: () => void }): Promise<unknown>;
 }
 
 export interface ChromeExtensionApis {
@@ -76,6 +87,7 @@ export interface ChromeExtensionApis {
   sidePanel: ChromeSidePanel;
   runtime: ChromeRuntime;
   tabs: ChromeTabs;
+  scripting?: ChromeScripting;
 }
 
 export function getChromeApis(): ChromeExtensionApis | null {
@@ -97,4 +109,33 @@ export async function requestTrueForgeHostPermission(baseUrl: string): Promise<b
     return false;
   }
   return apis.permissions.request({ origins: [`${origin}/*`] });
+}
+
+export async function openUrlInActiveTab(url: string): Promise<void> {
+  const apis = getChromeApis();
+  if (!apis) return;
+  const [activeTab] = await apis.tabs.query({ active: true, currentWindow: true });
+  if (activeTab?.id !== undefined) {
+    await apis.tabs.update(activeTab.id, { url });
+  } else {
+    await apis.tabs.create({ url });
+  }
+}
+
+export async function collapseTrueForgeSidebar(baseUrl: string): Promise<void> {
+  const apis = getChromeApis();
+  if (!apis?.scripting) return;
+  const [activeTab] = await apis.tabs.query({ active: true, currentWindow: true });
+  if (activeTab?.id === undefined || !activeTab.url?.startsWith(baseUrl)) return;
+  try {
+    await apis.scripting.executeScript({
+      target: { tabId: activeTab.id },
+      func: () => {
+        const button = document.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]');
+        button?.click();
+      },
+    });
+  } catch {
+    // Ignore tabs where scripting is unavailable
+  }
 }

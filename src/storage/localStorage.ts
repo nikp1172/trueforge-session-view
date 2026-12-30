@@ -8,10 +8,12 @@ const DISK_STATE_API = '/api/disk-state/state';
 const USER_KEY_HEADER = 'x-agent-deck-user';
 const CONNECTION_STORAGE_KEY = 'agent-deck.connection';
 const CONNECTION_KEY = 'connection';
+const DISCONNECTED_KEY = 'disconnected';
 const CHANNEL_NAME = 'agent-deck-disk-state';
 
 let memoryStore: Record<string, unknown> = {};
 let activeUserKey: string | null = null;
+const extensionStateListeners = new Map<string, Set<() => void>>();
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 
 function parseStoredConnection(value: unknown): Connection | null {
@@ -74,10 +76,18 @@ export async function hydrateStoredConnection(): Promise<Connection | null> {
   return saved;
 }
 
+/** Off after an explicit disconnect, so the extension does not sign straight back in. */
+export async function isAutoConnectEnabled(): Promise<boolean> {
+  const apis = getChromeApis();
+  if (!apis) return false;
+  return !(DISCONNECTED_KEY in (await apis.storage.local.get([DISCONNECTED_KEY])));
+}
+
 export async function connectUser(connection: Connection): Promise<void> {
   const apis = getChromeApis();
   if (apis) {
     await apis.storage.local.set({ [CONNECTION_KEY]: connection });
+    await apis.storage.local.remove([DISCONNECTED_KEY]);
     await hydrateExtensionState();
   } else {
     localStorage.setItem(CONNECTION_STORAGE_KEY, JSON.stringify(connection));
@@ -89,6 +99,7 @@ export async function connectUser(connection: Connection): Promise<void> {
 export function disconnectUser(): void {
   const apis = getChromeApis();
   if (apis) {
+    void apis.storage.local.set({ [DISCONNECTED_KEY]: true });
     void apis.storage.local.remove([CONNECTION_KEY]);
   } else {
     localStorage.removeItem(CONNECTION_STORAGE_KEY);
@@ -124,10 +135,6 @@ export function writeStored<T>(key: string, value: T): void {
   });
 }
 
-export function clearStored(): void {
-  memoryStore = {};
-}
-
 export function useStoredState<T>(
   key: string,
   schema: ZodType<T>,
@@ -138,7 +145,14 @@ export function useStoredState<T>(
   return [value, setValue];
 }
 
+function subscribeToExtensionState(key: string, onChange: () => void): () => void {
+  const listeners = extensionStateListeners.get(key) ?? new Set<() => void>();
+  extensionStateListeners.set(key, listeners.add(onChange));
+  return () => listeners.delete(onChange);
+}
+
 export function subscribeToOtherTabs(key: string, onChange: () => void): () => void {
+  if (getChromeApis() && key !== CONNECTION_KEY) return subscribeToExtensionState(key, onChange);
   if (!channel) return () => {};
   const handleMessage = (event: MessageEvent<{ key: string; value?: unknown }>) => {
     if (event.data?.key !== key) return;
@@ -167,22 +181,12 @@ export function useSharedStoredState<T>(
 }
 
 function handleExtensionStorageChange(changes: Record<string, ChromeStorageChange>): void {
-  for (const [storageKey, change] of Object.entries(changes)) {
-    if (storageKey === CONNECTION_KEY) {
-      channel?.postMessage({ key: 'connection' });
-      continue;
-    }
+  for (const [storageKey, { newValue }] of Object.entries(changes)) {
     const parsed = parsePrefixedStateKey(storageKey);
-    if (!parsed || !activeUserKey || parsed.userKey !== activeUserKey) continue;
-    if (change.newValue === undefined) {
-      const next = { ...memoryStore };
-      delete next[parsed.key];
-      memoryStore = next;
-      channel?.postMessage({ key: parsed.key });
-    } else {
-      memoryStore = { ...memoryStore, [parsed.key]: change.newValue };
-      channel?.postMessage({ key: parsed.key, value: change.newValue });
-    }
+    if (!parsed || parsed.userKey !== activeUserKey) continue;
+    if (JSON.stringify(memoryStore[parsed.key]) === JSON.stringify(newValue)) continue;
+    memoryStore = { ...memoryStore, [parsed.key]: newValue };
+    extensionStateListeners.get(parsed.key)?.forEach(onChange => onChange());
   }
 }
 
